@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Holiday Heave-Ho: Ice Breaker</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            touch-action: none; /* Prevent browser zooming/scrolling */
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* Top HUD */
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            z-index: 5;
+        }
+
+        .stat-box {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 12px;
+            padding: 8px 16px;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        h1 { margin: 0; font-size: 20px; color: #fbbf24; }
+        p { margin: 0; font-size: 16px; font-weight: bold; }
+        .sub { font-size: 11px; color: #cbd5e1; }
+
+        /* Power Bar */
+        #power-wrapper {
+            position: absolute;
+            bottom: 40px;
+            left: 20px;
+            z-index: 5;
+        }
+        
+        #power-container {
+            width: 250px;
+            height: 25px;
+            background: rgba(0,0,0,0.6);
+            border: 2px solid white;
+            border-radius: 12px;
+            overflow: hidden;
+            transform: skewX(-10deg);
+        }
+
+        #power-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #fbbf24, #ef4444);
+            box-shadow: 0 0 10px #fbbf24;
+        }
+
+        #power-label {
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            text-shadow: 0 1px 2px black;
+            margin-bottom: 5px;
+        }
+
+        /* Controls Area (Just Ammo now) */
+        #controls-area {
+            position: absolute;
+            bottom: 40px;
+            right: 20px;
+            pointer-events: none;
+        }
+
+        /* Ammo Selector */
+        .ammo-selector {
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .ammo-card {
+            background: rgba(15, 23, 42, 0.8);
+            border: 2px solid #475569;
+            border-radius: 8px;
+            padding: 8px;
+            width: 60px;
+            text-align: center;
+            color: white;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .ammo-card.selected {
+            border-color: #fbbf24;
+            background: rgba(30, 41, 59, 0.9);
+            transform: translateY(-5px);
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.4);
+        }
+
+        .ammo-icon { width: 30px; height: 30px; margin: 0 auto 4px; border-radius: 4px; box-shadow: inset 0 0 4px rgba(0,0,0,0.5); }
+        .bg-red { background: linear-gradient(135deg, #ef4444, #991b1b); }
+        .bg-blue { background: linear-gradient(135deg, #3b82f6, #1e40af); }
+        .bg-black { background: linear-gradient(135deg, #333, #000); border: 1px solid #555; }
+        .bg-green { background: linear-gradient(135deg, #10b981, #065f46); }
+
+        .count-badge {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            background: #fbbf24;
+            color: black;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 3px 6px;
+            border-radius: 10px;
+            box-shadow: 0 2px 2px rgba(0,0,0,0.5);
+        }
+
+        /* Modals */
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            z-index: 50;
+        }
+
+        .modal {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border: 2px solid #3b82f6;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+            box-shadow: 0 0 50px rgba(59, 130, 246, 0.3);
+            max-width: 90%;
+            width: 400px;
+        }
+
+        .modal h2 { margin-top: 0; font-size: 28px; color: #60a5fa; text-transform: uppercase; letter-spacing: 1px; }
+        .modal p { color: #94a3b8; font-weight: normal; margin-bottom: 20px; line-height: 1.5; }
+
+        .btn {
+            background: linear-gradient(to bottom, #ef4444, #dc2626);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 0 #991b1b;
+            transition: transform 0.1s;
+            width: 100%;
+        }
+        .btn:active { transform: translateY(4px); box-shadow: none; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div class="stat-box">
+                <p>LEVEL <span id="level-display">1</span></p>
+                <div class="sub">Targets: <span id="targets-display">0</span></div>
+            </div>
+            <div class="stat-box" style="text-align: right;">
+                <p>SCORE: <span id="score-display">0</span></p>
+                <div class="sub">Ammo Used: <span id="shots-display">0</span></div>
+            </div>
+        </div>
+
+        <div id="power-wrapper">
+            <div id="power-label">POWER</div>
+            <div id="power-container">
+                <div id="power-fill"></div>
+            </div>
+        </div>
+
+        <div id="controls-area">
+            <div class="ammo-selector" id="ammo-container">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <div id="overlay">
+        <div class="modal" id="start-modal">
+            <h2>Holiday Heave-Ho</h2>
+            <p>Destroy the Ice Fortresses!</p>
+            <div style="text-align: left; background: rgba(0,0,0,0.3); padding: 15px; border-radius: 10px; margin-bottom: 20px; font-size: 14px;">
+                <strong style="color: #fbbf24;">CONTROLS:</strong><br>
+                <br>
+                <strong>MOUSE:</strong> Move to Aim. Click & Hold to Charge.<br>
+                <strong>TOUCH:</strong> Touch & Hold screen to Aim/Charge.<br>
+                <br>
+                <em>Release to fire present.</em>
+            </div>
+            <button class="btn" onclick="game.startGame()">PLAY NOW</button>
+        </div>
+        <div class="modal hidden" id="level-modal">
+            <h2>Level Complete!</h2>
+            <p id="level-score-text"></p>
+            <button class="btn" onclick="game.nextLevel()">NEXT LEVEL</button>
+        </div>
+        <div class="modal hidden" id="game-over-modal">
+            <h2>Out of Presents!</h2>
+            <p>The fortress still stands.</p>
+            <button class="btn" onclick="game.restartGame()">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        // --- Matter.js Aliases ---
+        const Engine = Matter.Engine,
+              Render = Matter.Render,
+              Runner = Matter.Runner,
+              Bodies = Matter.Bodies,
+              Composite = Matter.Composite,
+              Events = Matter.Events,
+              Body = Matter.Body,
+              Vector = Matter.Vector,
+              Sleeping = Matter.Sleeping;
+
+        // --- Configuration ---
+        const CONFIG = {
+            colors: {
+                iceStart: '#e0f2fe',
+                iceEnd: '#bae6fd',
+                wood: '#78350f',
+                ground: '#f1f5f9',
+            },
+            physics: {
+                gravity: 1.4, // Slightly heavier feel
+                iceHealthBase: 120, // Health of a standard block
+                dmgThreshold: 4, // Min speed to cause damage
+                powerMultiplier: 0.0028 // Launch force multiplier
+            }
+        };
+
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                
+                // Physics Engine
+                this.engine = Engine.create({ enableSleeping: true });
+                this.engine.gravity.y = CONFIG.physics.gravity;
+                
+                // Game State
+                this.level = 1;
+                this.score = 0;
+                this.shots = 0;
+                this.isRunning = false;
+                
+                // Camera
+                this.camera = { x: 0, y: 0, targetX: 0 };
+                
+                // Input
+                this.mouse = { x: this.width/2 + 200, y: this.height/2 }; // Default aim
+                this.isCharging = false;
+                this.power = 0;
+                this.maxPower = 60;
+                this.launchAngle = -0.5; // Radians
+
+                // Entities
+                this.projectile = null;
+                this.isProjectileActive = false;
+                this.targets = [];
+                this.particles = [];
+                this.cracks = {}; // Map body.id -> array of crack lines
+
+                // Inventory
+                this.inventory = {
+                    'standard': { count: Infinity, color: '#ef4444', density: 0.015, radius: 15, name: "Standard", damageMult: 1 },
+                    'heavy': { count: 0, color: '#3b82f6', density: 0.08, radius: 18, name: "Heavy", damageMult: 3 },
+                    'bomb': { count: 0, color: '#111', density: 0.02, radius: 15, name: "Bomb", damageMult: 1 },
+                    'cluster': { count: 0, color: '#10b981', density: 0.02, radius: 15, name: "Cluster", damageMult: 1 }
+                };
+                this.selectedAmmo = 'standard';
+
+                // Background Assets
+                this.mountains = this.generateMountains();
+                this.snowflakes = Array(80).fill().map(() => this.createSnowflake());
+
+                // Event Listeners
+                this.bindEvents();
+                
+                // Start Loop
+                this.handleResize();
+                this.runner = Runner.create();
+            }
+
+            bindEvents() {
+                window.addEventListener('resize', () => this.handleResize());
+                
+                // --- Mouse Logic ---
+                window.addEventListener('mousemove', (e) => {
+                    this.mouse.x = e.clientX;
+                    this.mouse.y = e.clientY;
+                });
+
+                window.addEventListener('mousedown', (e) => {
+                    // Ignore clicks on UI
+                    if (e.target.closest('.ammo-card') || e.target.closest('.btn') || e.target.closest('.modal')) return;
+                    this.startCharge();
+                });
+
+                window.addEventListener('mouseup', () => {
+                    this.releaseCharge();
+                });
+
+                // --- Touch Logic (Point & Hold) ---
+                const handleTouch = (e) => {
+                    // Prevent scrolling
+                    if(e.target.tagName !== 'BUTTON') e.preventDefault();
+                    
+                    if (e.touches.length > 0) {
+                        this.mouse.x = e.touches[0].clientX;
+                        this.mouse.y = e.touches[0].clientY;
+                    }
+                };
+
+                window.addEventListener('touchstart', (e) => {
+                    if (e.target.closest('.ammo-card') || e.target.closest('.btn') || e.target.closest('.modal')) return;
+                    handleTouch(e);
+                    this.startCharge();
+                }, { passive: false });
+
+                window.addEventListener('touchmove', handleTouch, { passive: false });
+
+                window.addEventListener('touchend', (e) => {
+                    this.releaseCharge();
+                });
+
+                // --- Keyboard ---
+                window.addEventListener('keydown', (e) => {
+                    if (e.code === 'Space' && !e.repeat && this.isRunning) this.startCharge();
+                    if (e.code === 'Digit1') this.selectAmmo('standard');
+                    if (e.code === 'Digit2') this.selectAmmo('heavy');
+                    if (e.code === 'Digit3') this.selectAmmo('bomb');
+                    if (e.code === 'Digit4') this.selectAmmo('cluster');
+                });
+                window.addEventListener('keyup', (e) => {
+                    if (e.code === 'Space') this.releaseCharge();
+                });
+            }
+
+            handleResize() {
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.canvas.width = this.width;
+                this.canvas.height = this.height;
+                this.mountains = this.generateMountains(); // Regenerate for new width
+            }
+
+            createSnowflake() {
+                return {
+                    x: Math.random() * this.width,
+                    y: Math.random() * this.height,
+                    r: Math.random() * 2 + 1,
+                    v: Math.random() * 1 + 0.5,
+                    osc: Math.random() * Math.PI * 2
+                };
+            }
+
+            generateMountains() {
+                let mountains = [];
+                let height = this.height;
+                // Back layer
+                let y = height * 0.6;
+                let m1 = { color: '#1e293b', points: [] };
+                m1.points.push({x:0, y:height});
+                m1.points.push({x:0, y:y});
+                for(let x=0; x<=this.width; x+=100) {
+                    y += (Math.random() - 0.5) * 80;
+                    m1.points.push({x:x, y:y});
+                }
+                m1.points.push({x:this.width, y:height});
+                mountains.push(m1);
+                
+                // Front layer
+                y = height * 0.75;
+                let m2 = { color: '#334155', points: [] };
+                m2.points.push({x:0, y:height});
+                m2.points.push({x:0, y:y});
+                for(let x=0; x<=this.width; x+=60) {
+                    y += (Math.random() - 0.5) * 50;
+                    m2.points.push({x:x, y:y});
+                }
+                m2.points.push({x:this.width, y:height});
+                mountains.push(m2);
+
+                return mountains;
+            }
+
+            // --- Controls ---
+            startCharge() {
+                if (!this.isProjectileActive && this.isRunning) {
+                    this.isCharging = true;
+                }
+            }
+
+            releaseCharge() {
+                if (this.isCharging) {
+                    this.fire();
+                    this.isCharging = false;
+                }
+            }
+
+            selectAmmo(type) {
+                if (this.inventory[type].count > 0 || this.inventory[type].count === Infinity) {
+                    this.selectedAmmo = type;
+                    this.updateUI();
+                }
+            }
+
+            // --- Game Logic ---
+            startGame() {
+                document.getElementById('start-modal').classList.add('hidden');
+                document.getElementById('overlay').classList.add('hidden');
+                this.isRunning = true;
+                this.score = 0;
+                this.level = 1;
+                
+                // Reset Inventory for new game
+                this.inventory.heavy.count = 3;
+                this.inventory.bomb.count = 1;
+                this.inventory.cluster.count = 0;
+                
+                this.loadLevel();
+                
+                // Ensure Loop is running
+                if(!this.loopId) this.gameLoop();
+                Runner.run(this.runner, this.engine);
+            }
+
+            nextLevel() {
+                document.getElementById('level-modal').classList.add('hidden');
+                document.getElementById('overlay').classList.add('hidden');
+                this.level++;
+                
+                // Rewards
+                this.inventory.heavy.count += 2 + Math.floor(this.level/2);
+                this.inventory.bomb.count += 1 + Math.floor(this.level/3);
+                if (this.level >= 3) this.inventory.cluster.count += 1;
+                
+                this.loadLevel();
+                this.isRunning = true;
+            }
+
+            restartGame() {
+                document.getElementById('game-over-modal').classList.add('hidden');
+                this.startGame();
+            }
+
+            loadLevel() {
+                Composite.clear(this.engine.world);
+                this.engine.events = {}; // clear events
+                
+                this.targets = [];
+                this.particles = [];
+                this.projectile = null;
+                this.isProjectileActive = false;
+                this.camera.x = 0;
+                this.cracks = {};
+
+                // Floor
+                const floorWidth = 5000;
+                const ground = Bodies.rectangle(floorWidth/2 - 500, this.height + 50, floorWidth, 160, { 
+                    isStatic: true,
+                    friction: 0.2,
+                    render: { fillStyle: CONFIG.colors.ground } 
+                });
+                Composite.add(this.engine.world, ground);
+
+                // Build Level
+                const startX = 600;
+                const startY = this.height - 50;
+                this.buildFortress(startX, startY, this.level);
+
+                // Collision Logic (Damage System)
+                Events.on(this.engine, 'collisionStart', (e) => this.handleCollisions(e));
+
+                this.updateUI();
+            }
+
+            handleCollisions(event) {
+                event.pairs.forEach((pair) => {
+                    const { bodyA, bodyB } = pair;
+                    
+                    // 1. Projectile Impact logic
+                    let projectile = null;
+                    let target = null;
+                    
+                    if (this.projectile) {
+                        if (bodyA === this.projectile) { projectile = bodyA; target = bodyB; }
+                        else if (bodyB === this.projectile) { projectile = bodyB; target = bodyA; }
+                    }
+
+                    if (projectile && target) {
+                        // Special Ammo Effects
+                        if (projectile.label === 'bomb' && !projectile.hasExploded) {
+                            projectile.hasExploded = true;
+                            this.explode(projectile.position);
+                            // Convert bomb to debris so it doesn't explode again
+                            projectile.label = 'debris';
+                        }
+                        if (projectile.label === 'cluster' && !projectile.hasSplit) {
+                            projectile.hasSplit = true;
+                            this.spawnCluster(projectile.position);
+                        }
+                    }
+
+                    // 2. Damage System (Ice & Targets)
+                    // Calculate impact energy: mass * velocity^2 (simplified as momentum for stability)
+                    const relVel = Vector.magnitude(Vector.sub(bodyA.velocity, bodyB.velocity));
+                    const impactForce = relVel * Math.min(bodyA.mass, bodyB.mass); // Use lighter mass to avoid ground infinite mass issues
+                    
+                    if (relVel > 2) { // Minimum threshold
+                        [bodyA, bodyB].forEach(body => {
+                            if (body.label === 'ice' || body.label === 'snowman') {
+                                this.damageBody(body, impactForce);
+                            }
+                        });
+                    }
+                });
+            }
+
+            damageBody(body, force) {
+                if (!body.health) return;
+
+                // Adjust damage based on projectile type if involved (simplified global boost for now)
+                let damage = force * 0.5; 
+                if (this.projectile && this.projectile.label === 'heavy') damage *= 2.0;
+
+                body.health -= damage;
+                
+                // Wake up body if it was sleeping
+                Sleeping.set(body, false);
+
+                // Visual Cracks
+                if (body.label === 'ice') {
+                    const healthPct = body.health / body.maxHealth;
+                    if (healthPct < 0.8 && !this.cracks[body.id]) this.cracks[body.id] = this.generateCracks(body);
+                    if (healthPct < 0.5 && this.cracks[body.id].length < 6) this.cracks[body.id] = this.generateCracks(body);
+                    
+                    // Flash red
+                    body.render.opacity = 0.8;
+                    setTimeout(() => { if(body) body.render.opacity = 1; }, 50);
+                }
+
+                if (body.health <= 0) {
+                    if (body.label === 'ice') this.shatterIce(body);
+                    else if (body.label === 'snowman') this.destroyTarget(body);
+                }
+            }
+
+            generateCracks(body) {
+                let lines = [];
+                const w = body.bounds.max.x - body.bounds.min.x;
+                const h = body.bounds.max.y - body.bounds.min.y;
+                // Generate 3-5 jagged lines
+                for(let i=0; i<4; i++) {
+                    lines.push({
+                        x1: (Math.random()-0.5)*w*0.8,
+                        y1: (Math.random()-0.5)*h*0.8,
+                        x2: (Math.random()-0.5)*w,
+                        y2: (Math.random()-0.5)*h
+                    });
+                }
+                return lines;
+            }
+
+            shatterIce(body) {
+                // Remove original
+                Composite.remove(this.engine.world, body);
+                delete this.cracks[body.id];
+
+                // Create Debris
+                const w = body.bounds.max.x - body.bounds.min.x;
+                const h = body.bounds.max.y - body.bounds.min.y;
+                const x = body.position.x;
+                const y = body.position.y;
+                
+                // Spawn 4 smaller chunks
+                const chunks = 2; 
+                const sizeW = w/2;
+                const sizeH = h/2;
+
+                for(let i=0; i<2; i++){
+                    for(let j=0; j<2; j++){
+                        const chunk = Bodies.rectangle(
+                            x - w/4 + i*sizeW, 
+                            y - h/4 + j*sizeH, 
+                            sizeW, sizeH, 
+                            { 
+                                render: { fillStyle: '#bae6fd' },
+                                density: 0.005,
+                                friction: 0.1
+                            }
+                        );
+                        // Inherit velocity
+                        Body.setVelocity(chunk, body.velocity);
+                        // Add explosive spread
+                        Body.applyForce(chunk, chunk.position, {
+                            x: (Math.random()-0.5) * 0.01,
+                            y: (Math.random()-0.5) * 0.01
+                        });
+                        Composite.add(this.engine.world, chunk);
+                        
+                        // Clean up chunks after 3 seconds
+                        setTimeout(() => Composite.remove(this.engine.world, chunk), 3000);
+                    }
+                }
+
+                // Particles
+                this.spawnParticles(x, y, 10, '#e0f2fe');
+            }
+
+            buildFortress(x, groundY, scale) {
+                const towers = 1 + Math.floor(scale / 2);
+                const spacing = 200;
+
+                for (let t = 0; t < towers; t++) {
+                    this.buildTower(x + (t * spacing), groundY, 2 + Math.floor(Math.random() * scale * 0.5));
+                }
+                
+                if (this.targets.length === 0) this.createSnowman(x + 50, groundY - 50);
+            }
+
+            buildTower(x, groundY, stories) {
+                const bSize = 45;
+                const beamW = 160;
+                let curY = groundY;
+
+                for (let s = 0; s < stories; s++) {
+                    // Pillars
+                    const p1 = this.createIceBlock(x, curY - bSize*1.5, bSize, bSize*3);
+                    const p2 = this.createIceBlock(x + 100, curY - bSize*1.5, bSize, bSize*3);
+                    
+                    // Beam
+                    const beam = Bodies.rectangle(x + 50, curY - bSize*3 - 10, beamW, 20, {
+                        label: 'wood',
+                        render: { fillStyle: CONFIG.colors.wood },
+                        friction: 1.0,
+                        density: 0.003
+                    });
+                    
+                    Composite.add(this.engine.world, [p1, p2, beam]);
+
+                    // Contents
+                    if (Math.random() > 0.4) {
+                        this.createSnowman(x + 50, curY - 20);
+                    } else {
+                        // Glass Block
+                        const glass = this.createIceBlock(x + 50, curY - bSize/2, bSize, bSize);
+                        Composite.add(this.engine.world, glass);
+                    }
+
+                    curY -= (bSize*3 + 20);
+                }
+                
+                // Roof
+                this.createSnowman(x + 50, curY - 30);
+                const roof = this.createIceBlock(x + 50, curY, 40, 40);
+                Composite.add(this.engine.world, roof);
+            }
+
+            createIceBlock(x, y, w, h) {
+                return Bodies.rectangle(x, y, w, h, {
+                    label: 'ice',
+                    density: 0.008,
+                    friction: 0.5,
+                    restitution: 0.1,
+                    render: { fillStyle: CONFIG.colors.iceStart },
+                    health: CONFIG.physics.iceHealthBase * (w*h / 2000), // Larger blocks = more HP
+                    maxHealth: CONFIG.physics.iceHealthBase * (w*h / 2000)
+                });
+            }
+
+            createSnowman(x, y) {
+                const snowman = Bodies.circle(x, y, 22, {
+                    friction: 0.5,
+                    label: 'snowman',
+                    density: 0.002,
+                    health: 10,
+                    maxHealth: 10
+                });
+                Composite.add(this.engine.world, snowman);
+                this.targets.push(snowman);
+                this.updateUI();
+            }
+
+            destroyTarget(body) {
+                if (!this.targets.includes(body)) return;
+                this.spawnParticles(body.position.x, body.position.y, 15, 'white');
+                Composite.remove(this.engine.world, body);
+                this.targets = this.targets.filter(t => t !== body);
+                this.score += 500;
+                this.updateUI();
+
+                if (this.targets.length === 0) setTimeout(() => this.winLevel(), 1500);
+            }
+
+            explode(pos) {
+                this.spawnParticles(pos.x, pos.y, 30, '#fbbf24');
+                const bodies = Composite.allBodies(this.engine.world);
+                bodies.forEach(body => {
+                    if (body.isStatic) return;
+                    const d = Vector.sub(body.position, pos);
+                    const dist = Vector.magnitude(d);
+                    if (dist < 250) {
+                        const force = (300 - dist) * 0.001 * body.mass; // Distance-based falloff
+                        Body.applyForce(body, body.position, Vector.mult(Vector.normalise(d), force));
+                        this.damageBody(body, force * 50); // Explosion deals direct damage
+                    }
+                });
+            }
+            
+            spawnCluster(pos) {
+                this.spawnParticles(pos.x, pos.y, 10, '#10b981');
+                for(let i=0; i<3; i++) {
+                    const mini = Bodies.circle(pos.x, pos.y, 10, { density: 0.02, restitution: 0.6, label: 'heavy' }); // Mini bombs act like heavy
+                    Composite.add(this.engine.world, mini);
+                    Body.setVelocity(mini, { x: (Math.random()-0.5)*10, y: -5 - Math.random()*5 });
+                }
+            }
+
+            spawnParticles(x, y, count, color) {
+                for(let i=0; i<count; i++) {
+                    this.particles.push({
+                        x: x, y: y,
+                        vx: (Math.random()-0.5) * 15,
+                        vy: (Math.random()-0.5) * 15,
+                        life: 1.0,
+                        color: color,
+                        size: Math.random() * 4 + 2
+                    });
+                }
+            }
+
+            fire() {
+                if (this.isProjectileActive) return;
+
+                const ammoData = this.inventory[this.selectedAmmo];
+                if (ammoData.count !== Infinity) {
+                    if (ammoData.count <= 0) return;
+                    ammoData.count--;
+                }
+
+                const launchX = 150;
+                const launchY = this.height - 150;
+                
+                // Calculate Angle
+                const dx = this.mouse.x - launchX;
+                const dy = this.mouse.y - launchY;
+                this.launchAngle = Math.atan2(dy, dx);
+                
+                // Create Projectile
+                this.projectile = Bodies.rectangle(launchX, launchY, ammoData.radius*2, ammoData.radius*2, {
+                    density: ammoData.density,
+                    friction: 0.1,
+                    restitution: 0.4,
+                    label: this.selectedAmmo,
+                    chamfer: { radius: 5 }
+                });
+
+                Composite.add(this.engine.world, this.projectile);
+
+                // Force
+                const forceMag = this.power * CONFIG.physics.powerMultiplier * this.projectile.mass;
+                Body.applyForce(this.projectile, this.projectile.position, {
+                    x: Math.cos(this.launchAngle) * forceMag,
+                    y: Math.sin(this.launchAngle) * forceMag
+                });
+
+                this.isProjectileActive = true;
+                this.power = 0;
+                this.shots++;
+                
+                this.checkProjectileInterval = setInterval(() => this.checkProjectile(), 500);
+                this.updateUI();
+            }
+
+            checkProjectile() {
+                if(!this.projectile || !this.isProjectileActive) return;
+                
+                const speed = Vector.magnitude(this.projectile.velocity);
+                const isStopped = speed < 0.3;
+                const isOut = this.projectile.position.x > 4000 || this.projectile.position.y > this.height + 200;
+
+                if (isStopped || isOut) {
+                    clearInterval(this.checkProjectileInterval);
+                    this.isProjectileActive = false;
+                    
+                    // Delay slightly before panning back
+                    setTimeout(() => {
+                        if (!this.checkGameOver()) {
+                            // Pan back
+                        }
+                    }, 1000);
+                }
+            }
+
+            checkGameOver() {
+                let total = 0;
+                for(let k in this.inventory) total += (this.inventory[k].count === Infinity ? 1 : this.inventory[k].count);
+                if (total <= 0 && this.targets.length > 0) {
+                    document.getElementById('game-over-modal').classList.remove('hidden');
+                    document.getElementById('overlay').classList.remove('hidden');
+                    return true;
+                }
+                return false;
+            }
+
+            winLevel() {
+                this.isRunning = false;
+                document.getElementById('level-score-text').innerText = `Total Score: ${this.score}`;
+                document.getElementById('level-modal').classList.remove('hidden');
+                document.getElementById('overlay').classList.remove('hidden');
+            }
+
+            updateUI() {
+                document.getElementById('level-display').innerText = this.level;
+                document.getElementById('score-display').innerText = this.score;
+                document.getElementById('targets-display').innerText = this.targets.length;
+                document.getElementById('shots-display').innerText = this.shots;
+
+                const fill = document.getElementById('power-fill');
+                const pct = (this.power / this.maxPower) * 100;
+                fill.style.width = `${pct}%`;
+
+                const container = document.getElementById('ammo-container');
+                container.innerHTML = '';
+                
+                Object.keys(this.inventory).forEach(key => {
+                    const item = this.inventory[key];
+                    if (item.count === 0 && item.count !== Infinity) return;
+                    
+                    const div = document.createElement('div');
+                    div.className = `ammo-card ${this.selectedAmmo === key ? 'selected' : ''}`;
+                    div.onclick = () => this.selectAmmo(key);
+                    
+                    let bgClass = 'bg-red';
+                    if(key === 'heavy') bgClass = 'bg-blue';
+                    if(key === 'bomb') bgClass = 'bg-black';
+                    if(key === 'cluster') bgClass = 'bg-green';
+
+                    div.innerHTML = `
+                        <div class="count-badge">${item.count === Infinity ? '∞' : item.count}</div>
+                        <div class="ammo-icon ${bgClass}"></div>
+                    `;
+                    container.appendChild(div);
+                });
+            }
+
+            // --- Main Loop ---
+            gameLoop() {
+                this.loopId = requestAnimationFrame(() => this.gameLoop());
+                
+                // Logic Updates: SLOWER CHARGE
+                if (this.isCharging && this.power < this.maxPower) {
+                    this.power += 0.4; // Reduced from 0.8
+                    this.updateUI();
+                }
+
+                // Camera Logic
+                if (this.projectile && this.isProjectileActive) {
+                    let tx = -this.projectile.position.x + this.width / 2;
+                    tx = Math.min(0, Math.max(-3000, tx));
+                    this.camera.targetX = tx;
+                } else {
+                    this.camera.targetX = 0;
+                }
+                this.camera.x += (this.camera.targetX - this.camera.x) * 0.1;
+
+                this.render();
+            }
+
+            render() {
+                const ctx = this.ctx;
+                ctx.clearRect(0, 0, this.width, this.height);
+
+                // 1. Background (Parallax)
+                // Sky
+                const grad = ctx.createLinearGradient(0, 0, 0, this.height);
+                grad.addColorStop(0, '#0f172a');
+                grad.addColorStop(1, '#1e293b');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, this.width, this.height);
+
+                // Mountains
+                this.mountains.forEach((m, i) => {
+                    ctx.fillStyle = m.color;
+                    ctx.beginPath();
+                    // Parallax offset
+                    const shift = this.camera.x * (0.1 + i*0.1); 
+                    m.points.forEach((p, idx) => {
+                        if(idx===0) ctx.moveTo(p.x + shift, p.y);
+                        else ctx.lineTo(p.x + shift, p.y);
+                    });
+                    ctx.fill();
+                });
+
+                // Snow
+                ctx.fillStyle = 'rgba(255,255,255,0.4)';
+                this.snowflakes.forEach(f => {
+                    f.y += f.v;
+                    f.x += Math.sin(Date.now()*0.001 + f.osc)*0.5;
+                    if(f.y > this.height) f.y = -10;
+                    ctx.beginPath();
+                    ctx.arc(f.x, f.y, f.r, 0, Math.PI*2);
+                    ctx.fill();
+                });
+
+                // 2. World Objects
+                ctx.save();
+                ctx.translate(this.camera.x, this.camera.y);
+
+                // Aim Trajectory (Predictive)
+                if (!this.isProjectileActive && this.inventory[this.selectedAmmo].count > 0) {
+                    const launchX = 150;
+                    const launchY = this.height - 150;
+                    const dx = this.mouse.x - launchX;
+                    const dy = this.mouse.y - launchY;
+                    const angle = Math.atan2(dy, dx);
+                    
+                    // Physics approximation
+                    const force = this.power * CONFIG.physics.powerMultiplier; // Force per unit mass
+                    // Matter.js applies force over one tick. Velocity approx = Force / Mass (mass cancels out in accel)
+                    // Wait, accel = force/mass. v = a (instant). 
+                    // Actually, let's just cheat the visual by scaling the known power
+                    const speed = Math.min(this.power, this.maxPower) * 0.7; // Visual calibration
+
+                    ctx.beginPath();
+                    ctx.strokeStyle = `rgba(255,255,255, ${0.2 + (this.power/100)})`;
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([5, 5]);
+                    
+                    let simX = launchX;
+                    let simY = launchY;
+                    let simVx = Math.cos(angle) * speed;
+                    let simVy = Math.sin(angle) * speed;
+
+                    ctx.moveTo(simX, simY);
+                    for(let i=0; i<30; i++) { // Draw 30 steps
+                        simX += simVx;
+                        simY += simVy;
+                        simVy += CONFIG.physics.gravity * 0.5; // Simple gravity integration
+                        ctx.lineTo(simX, simY);
+                        // Stop if hit floor roughly
+                        if(simY > this.height) break;
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                // Render Bodies
+                const bodies = Composite.allBodies(this.engine.world);
+                bodies.forEach(b => this.drawBody(ctx, b));
+
+                // Particles
+                this.particles.forEach((p, i) => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.1; // gravity
+                    p.life -= 0.02;
+                    if(p.life <= 0) this.particles.splice(i, 1);
+                    else {
+                        ctx.globalAlpha = p.life;
+                        ctx.fillStyle = p.color;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+                        ctx.fill();
+                        ctx.globalAlpha = 1;
+                    }
+                });
+
+                // Sleigh/Launcher
+                ctx.fillStyle = '#991b1b';
+                ctx.beginPath();
+                ctx.roundRect(100, this.height - 150, 60, 40, 5);
+                ctx.fill();
+                // Runners
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(90, this.height - 115, 80, 8);
+                ctx.beginPath(); ctx.moveTo(170, this.height-115); ctx.quadraticCurveTo(180, this.height-125, 175, this.height-130); ctx.stroke();
+
+                ctx.restore();
+            }
+
+            drawBody(ctx, body) {
+                const pos = body.position;
+                const w = body.bounds.max.x - body.bounds.min.x;
+                const h = body.bounds.max.y - body.bounds.min.y;
+                
+                ctx.save();
+                ctx.translate(pos.x, pos.y);
+                ctx.rotate(body.angle);
+                ctx.globalAlpha = body.render.opacity || 1;
+
+                if (body.label === 'ice') {
+                    // Enhanced Ice Block
+                    const grd = ctx.createLinearGradient(-w/2, -h/2, w/2, h/2);
+                    grd.addColorStop(0, '#e0f2fe');
+                    grd.addColorStop(1, '#7dd3fc');
+                    ctx.fillStyle = grd;
+                    ctx.fillRect(-w/2, -h/2, w, h);
+                    
+                    // Inner "Glow" Border
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+                    ctx.strokeRect(-w/2+2, -h/2+2, w-4, h-4);
+                    
+                    // Cracks
+                    if (this.cracks[body.id]) {
+                        ctx.strokeStyle = 'white';
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        this.cracks[body.id].forEach(line => {
+                            ctx.moveTo(line.x1, line.y1);
+                            ctx.lineTo(line.x2, line.y2);
+                        });
+                        ctx.stroke();
+                    }
+                    
+                } else if (body.label === 'wood') {
+                    ctx.fillStyle = '#5d4037';
+                    ctx.fillRect(-w/2, -h/2, w, h);
+                    // Wood grain
+                    ctx.strokeStyle = '#3e2723';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-w/2, 0); ctx.lineTo(w/2, 0);
+                    ctx.stroke();
+
+                } else if (body.label === 'snowman') {
+                    ctx.fillStyle = 'white';
+                    ctx.shadowColor = 'white';
+                    ctx.shadowBlur = 10;
+                    ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI*2); ctx.fill();
+                    ctx.shadowBlur = 0;
+                    // Face
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath(); ctx.arc(-7, -4, 3, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(7, -4, 3, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#f97316';
+                    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(12, 3); ctx.lineTo(0, 6); ctx.fill();
+
+                } else if (this.inventory[body.label] || body.label.includes('debris')) {
+                    // Present
+                    if (body.label === 'debris') {
+                         ctx.fillStyle = 'rgba(224, 242, 254, 0.6)';
+                         ctx.fillRect(-w/2, -h/2, w, h);
+                    } else {
+                        const info = this.inventory[body.label];
+                        // Box
+                        ctx.fillStyle = info.color;
+                        ctx.shadowColor = info.color;
+                        ctx.shadowBlur = 15;
+                        ctx.fillRect(-w/2, -h/2, w, h);
+                        ctx.shadowBlur = 0;
+                        
+                        // Ribbon
+                        ctx.fillStyle = '#fbbf24';
+                        ctx.fillRect(-5, -h/2, 10, h);
+                        ctx.fillRect(-w/2, -5, w, 10);
+                        
+                        // Bow
+                        ctx.beginPath();
+                        ctx.arc(0, -h/2, 8, 0, Math.PI*2);
+                        ctx.fill();
+                    }
+                } else if (body.isStatic) {
+                    // Ground
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(-w/2, -h/2, w, h);
+                    ctx.fillStyle = '#cbd5e1'; // Shadow lip
+                    ctx.fillRect(-w/2, -h/2+20, w, h-20);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        const game = new Game();
+    </script>
+</body>
+</html>
